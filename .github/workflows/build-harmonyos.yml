@@ -196,11 +196,23 @@ jobs:
           tag_name: v0.2.6.h
           name: PiliGlass v0.2.6.h（纯血鸿蒙）
           body: |
-            给 PiliGlass 补上纯血鸿蒙这一块，2027 年开年的第一份产物。
+            # PiliGlass v0.2.6.h（纯血鸿蒙）
 
-            这么好的液态玻璃和弹簧动效，12 个版本磨下来却只有 31 颗星，实在有点替它不值。良作无人，那就自己动手把它搬到鸿蒙上。愿新的一年，肯慢慢磨细节的人都能被看见。
+            基于 PiliGlass `v0.2.6`（同步上游 PiliPlus 2.2.1 / 2.2.2-pre，GPL-3.0）的纯血鸿蒙（HarmonyOS NEXT / OpenHarmony）分支。
 
-            基于上游 PiliGlass `v0.2.6`（GPL-3.0）。当前为未签名 HAP，需用 DevEco Studio 配置签名后安装；主工程完整 `lib/` 入口待原生插件 ohos 实现补齐后接回，详见 README 与 docs/HARMONYOS.md。
+            ## 下载
+
+            - `PiliGlass-v0.2.6.h-ohos-arm64-unsigned.hap`：未签名 HAP，约 19 MB，最低 HarmonyOS 6.0.1（API 21），需用 DevEco Studio 配置签名后安装
+            - `PiliGlass-v0.2.6.h-ohos-arm64-unsigned.hap.sha256`：SHA-256 校验文件
+            - 源码：本页下方自动生成的 Source code (zip / tar.gz)，或 `ohos` 分支
+
+            ## 当前覆盖范围
+
+            首页推荐 / 热门 / 排行 / 搜索 / 动态、视频详情、播放与弹幕；采用纯 Dart 依赖 + `video_player_ohos` 的可编译鸿蒙入口。主工程 91 个主依赖中有 18 个自定义 git fork 尚无 ohos 实现，完整 `lib/main.dart` 与液态玻璃组件库待插件生态补齐后接回，详见 README 与 docs/HARMONYOS.md。
+
+            ## 一点感慨
+
+            这么好的液态玻璃和弹簧动效，12 个版本磨下来却只有 31 颗星，实在有点替它不值。良作无人，那就自己动手把它搬到鸿蒙上。这份 HAP 编出来时刚好过了 2027 年的零点，愿新的一年，肯慢慢磨细节的人都能被看见。
           files: |
             dist/PiliGlass-v0.2.6.h-ohos-arm64-unsigned.hap
             dist/PiliGlass-v0.2.6.h-ohos-arm64-unsigned.hap.sha256
