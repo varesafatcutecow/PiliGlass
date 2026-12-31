@@ -46,7 +46,7 @@ PiliGlass 是 [PiliPlus](https://github.com/bggRGjQaUbCoE/PiliPlus) 的一个分
 
 PiliGlass 主工程有 91 个主依赖，其中 18 个是自定义 git fork（含 `media_kit` 系列、`audio_service`、`canvas_danmaku`、`flutter_inappwebview` 等），这些插件目前都没有 ohos 实现，主工程 `lib/main.dart` 还不能直接编译成 HAP。
 
-因此本分支先用纯 Dart 依赖 + `video_player_ohos` 重建了一套可在 Flutter-OH 上编译的鸿蒙入口（首页推荐 / 热门 / 排行 / 搜索 / 动态、视频详情、播放与弹幕），等插件生态补齐后再逐步换回主工程的 `lib/` 完整入口与液态玻璃组件库。具体清单和进度记在 [docs/HARMONYOS.md](docs/HARMONYOS.md)。
+因此本分支先用纯 Dart 依赖 + `video_player_ohos` 重建了一套可在 Flutter-OH 上编译的鸿蒙入口（首页推荐 / 热门 / 排行 / 搜索 / 动态、视频详情、播放与弹幕），**已实际编译出未签名 HAP**（19 MB，包名 `io.github.piliglass.piliglass_ohos`，最低 HarmonyOS 6.0.1 / API 21）。包已通过结构校验，但**尚未在真机运行**，也尚未用 DevEco Studio 配置签名；等插件生态补齐后再逐步换回主工程的 `lib/` 完整入口与液态玻璃组件库。具体清单和进度记在 [docs/HARMONYOS.md](docs/HARMONYOS.md)。
 
 ### 致谢
 
