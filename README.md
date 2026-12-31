@@ -29,6 +29,31 @@ PiliGlass 是 [PiliPlus](https://github.com/bggRGjQaUbCoE/PiliPlus) 的一个分
 
 <br/>
 
+## 关于这个分支：`0.2.6.h`
+
+我第一次翻到 PiliGlass 的时候，其实有点替它不平。
+
+液态玻璃的折射、弹簧按压、面板吸附、卡片依次浮现，12 个版本一路磨下来，细节认真得不像个人兴趣项目；可 star 数停在 31。上游 PiliPlus 两万三千颗星，它连零头都够不着。做界面的人清楚每一次回弹调了多少遍，路过的人却很少顺手点一下星。良作无人，大概就是这种感觉。
+
+所以开了这个分支，想替它把纯血鸿蒙（HarmonyOS NEXT / OpenHarmony）这一步补上。这么好看的玻璃和动效，不该只留在 Android 上。
+
+- **基线**：PiliGlass `v0.2.6`（同步上游 PiliPlus 2.2.1 / 2.2.2-pre，源码全部开源，GPL-3.0）
+- **版本**：对外发布号 `0.2.6.h`（tag `v0.2.6.h`）；`pubspec.yaml` 只接受 `x.y.z+build` 三段数字，因此工程内部版本写 `0.2.6+1`
+- **产物**：未签名 HAP（`PiliGlass-v0.2.6.h-ohos-arm64-unsigned.hap`），真机安装需用 DevEco Studio 配置签名
+- **构建**：见 [.github/workflows/build-harmonyos.yml](.github/workflows/build-harmonyos.yml) 与 [docs/HARMONYOS.md](docs/HARMONYOS.md)
+
+### 当前能跑到哪一步
+
+PiliGlass 主工程有 91 个主依赖，其中 18 个是自定义 git fork（含 `media_kit` 系列、`audio_service`、`canvas_danmaku`、`flutter_inappwebview` 等），这些插件目前都没有 ohos 实现，主工程 `lib/main.dart` 还不能直接编译成 HAP。
+
+因此本分支先用纯 Dart 依赖 + `video_player_ohos` 重建了一套可在 Flutter-OH 上编译的鸿蒙入口（首页推荐 / 热门 / 排行 / 搜索 / 动态、视频详情、播放与弹幕），等插件生态补齐后再逐步换回主工程的 `lib/` 完整入口与液态玻璃组件库。具体清单和进度记在 [docs/HARMONYOS.md](docs/HARMONYOS.md)。
+
+### 致谢
+
+鸿蒙入口与构建脚本建立在 [XRC111/plilplus-flutter-plus](https://github.com/XRC111/plilplus-flutter-plus) 的开源工作之上，平台层适配参考 [dev4harmony/PiliPlus](https://github.com/dev4harmony/PiliPlus) 与 [dev4harmony/PiliNara](https://github.com/dev4harmony/PiliNara)，在此致谢。
+
+<br/>
+
 ## 下载
 
 从 [Releases](https://github.com/Xstars3279/PiliGlass/releases) 下载。目前只提供 **Android arm64** 安装包，仍是预览版。

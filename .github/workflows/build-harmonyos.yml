@@ -1,0 +1,206 @@
+name: Build HarmonyOS HAP (0.2.6.h)
+
+# PiliGlass 0.2.6.h 鸿蒙构建流水线。
+# 基线：PiliGlass v0.2.6（GPL-3.0）。
+# 构建流程沿用 XRC111/plilplus-flutter-plus 已验证的 Flutter-OH + HarmonyOS Command Line Tools 方案。
+#
+# 主工程 91 个主依赖里有 18 个自定义 git fork（media_kit 系列、audio_service、
+# canvas_danmaku、flutter_inappwebview 等）尚无 ohos 实现，直接 pub get 会失败。
+# 因此这里用纯 Dart 依赖 + video_player_ohos 重建鸿蒙入口，产出可浏览/可播放/带弹幕的 HAP。
+# 产物为未签名 HAP，真机安装需用 DevEco Studio 配置签名。
+
+"on":
+  workflow_dispatch:
+  push:
+    branches: [ohos]
+    tags: ['v0.2.6.h*']
+    paths:
+      - 'pubspec.harmony.yaml'
+      - 'lib/harmony_main.dart'
+      - 'lib/harmony/**'
+      - '.github/workflows/build-harmonyos.yml'
+      - 'scripts/harmony/**'
+
+permissions:
+  contents: write
+
+jobs:
+  harmonyos:
+    name: HarmonyOS HAP (ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      RELEASE_VERSION: "0.2.6.h"
+      HAP_NAME: "PiliGlass-v0.2.6.h-ohos-arm64-unsigned.hap"
+      PUB_HOSTED_URL: "https://pub.flutter-io.cn"
+      FLUTTER_STORAGE_BASE_URL: "https://storage.flutter-io.cn"
+      FLUTTER_OHOS_CANDIDATES: |
+        https://gitee.com/harmonycommando_flutter/flutter.git|oh-3.22.3
+        https://gitcode.com/CPF-Flutter/flutter_flutter.git|oh-3.41.9-release
+        https://atomgit.com/CPF-Flutter/flutter_flutter.git|oh-3.41.9-release
+      HOS_SDK_URLS: >-
+        https://huggingface.co/csukuangfj/harmonyos-commandline-tools/resolve/main/commandline-tools-linux-x64-6.0.1.251.zip
+        https://repo.huaweicloud.com/harmonyos/ohpm/5.1.0/commandline-tools-linux-x64-5.1.0.840.zip
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 设置 JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '17'
+
+      - name: 恢复工具链缓存
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/hos-sdk.pkg
+            ~/flutter_ohos
+          key: hos-toolchain-sdk6.0.1-flutter322-piliglass-026h
+          restore-keys: |
+            hos-toolchain-
+
+      - name: 安装鸿蒙 SDK
+        run: bash scripts/harmony/setup-sdk.sh
+
+      - name: 准备 Flutter-OH SDK
+        run: |
+          set -uo pipefail
+          export PUB_HOSTED_URL="https://pub.flutter-io.cn"
+          export FLUTTER_STORAGE_BASE_URL="https://storage.flutter-io.cn"
+
+          if [ -x "$HOME/flutter_ohos/bin/flutter" ]; then
+            echo "::notice::flutter_ohos 命中缓存"
+          else
+            OK=0
+            USED=""
+            while IFS='|' read -r repo branch; do
+              [ -z "${repo:-}" ] && continue
+              echo "尝试 clone: $repo @ $branch"
+              rm -rf "$HOME/flutter_ohos"
+              if GIT_TERMINAL_PROMPT=0 git clone --depth 1 --branch "$branch" \
+                  "$repo" "$HOME/flutter_ohos" 2>&1; then
+                OK=1; USED="$repo|$branch"; break
+              fi
+              echo "::warning::clone 失败，尝试下一个候选"
+            done <<< "${FLUTTER_OHOS_CANDIDATES:-}"
+            if [ "$OK" -ne 1 ]; then
+              echo "::error::所有 Flutter-OH 候选仓库均 clone 失败"
+              exit 1
+            fi
+            echo "::notice::使用 $USED"
+          fi
+
+          export PATH="$HOME/flutter_ohos/bin:$PATH"
+          rm -f "$HOME/flutter_ohos/bin/cache/flutter.version.json"
+          BR=$(git -C "$HOME/flutter_ohos" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "")
+          VER=$(echo "$BR" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
+          if [ -z "${VER:-}" ]; then VER="3.22.3"; fi
+          git -C "$HOME/flutter_ohos" tag "$VER" 2>/dev/null || true
+          flutter config --no-analytics >/dev/null 2>&1 || true
+          flutter --version 2>&1 | head -8 || true
+
+      - name: 生成鸿蒙专用工程
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/flutter_ohos/bin:$PATH"
+          export PUB_HOSTED_URL="https://pub.flutter-io.cn"
+          export FLUTTER_STORAGE_BASE_URL="https://storage.flutter-io.cn"
+
+          rm -rf "$RUNNER_TEMP/harmony_app"
+          mkdir -p "$RUNNER_TEMP/harmony_app/lib/harmony"
+          cp pubspec.harmony.yaml "$RUNNER_TEMP/harmony_app/pubspec.yaml"
+          cp lib/harmony_main.dart "$RUNNER_TEMP/harmony_app/lib/main.dart"
+          cp lib/harmony/*.dart "$RUNNER_TEMP/harmony_app/lib/harmony/"
+          cd "$RUNNER_TEMP/harmony_app"
+          flutter create --platforms=ohos --org io.github.piliglass --project-name piliglass_ohos .
+          flutter pub get
+          ls -la ohos 2>/dev/null | head -20 || echo "::warning::未生成 ohos 目录"
+
+      - name: 修正鸿蒙工程配置
+        working-directory: ${{ runner.temp }}/harmony_app
+        run: |
+          set -uo pipefail
+          TOOLROOT=$(dirname "$DEVECO_SDK_HOME")
+          HOSVER=$(grep -oE 'HarmonyOS [0-9]+\.[0-9]+\.[0-9]+' "$TOOLROOT/version.txt" | head -1 | awk '{print $2}')
+          API=$(grep -oE 'apiVersion[[:space:]]*:[[:space:]]*[0-9]+' "$TOOLROOT/version.txt" | head -1 | grep -oE '[0-9]+$')
+          if [ -z "${HOSVER:-}" ] || [ -z "${API:-}" ]; then
+            HOSVER="6.0.1"; API="21"
+          fi
+          SDKSTR="${HOSVER}(${API})"
+          echo "SDKSTR=$SDKSTR"
+          [ -f ohos/build-profile.json5 ] || { echo "::error::ohos/build-profile.json5 不存在"; exit 1; }
+          node "$GITHUB_WORKSPACE/scripts/harmony/fix-profile.cjs" ohos/build-profile.json5 "$SDKSTR"
+
+          MV=$(grep -oE '"modelVersion"[[:space:]]*:[[:space:]]*"[^"]+"' ohos/hvigor/hvigor-config.json5 2>/dev/null \
+                | head -1 | grep -oE '"[^"]+"$' | tr -d '"')
+          if [ -n "${MV:-}" ] && ! grep -q '"modelVersion"' ohos/oh-package.json5 2>/dev/null; then
+            sed -i "0,/{/s/{/{\n  \"modelVersion\": \"$MV\",/" ohos/oh-package.json5
+          fi
+
+      - name: 放行本地明文 HTTP
+        working-directory: ${{ runner.temp }}/harmony_app
+        run: |
+          set -uo pipefail
+          MOD=ohos/entry/src/main/module.json5
+          [ -f "$MOD" ] || exit 0
+          grep -q 'cleartextTraffic' "$MOD" && exit 0
+          python3 - "$MOD" <<'PY'
+          import sys
+          p = sys.argv[1]
+          s = open(p, encoding='utf-8').read()
+          meta = '    "metadata": [\n      { "name": "ohos.net.cleartextTraffic", "value": "true" }\n    ],\n'
+          import re
+          m = re.search(r'\n(\s*)"requestPermissions"\s*:', s)
+          if m:
+              s = s[:m.start()] + '\n' + meta + s[m.start()+1:]
+          else:
+              i = s.index('{')
+              s = s[:i+1] + '\n' + meta + s[i+1:]
+          open(p, 'w', encoding='utf-8').write(s)
+          print('cleartextTraffic 已写入', p)
+          PY
+
+      - name: 构建 HAP
+        run: |
+          set -uo pipefail
+          export PATH="$HOME/flutter_ohos/bin:$PATH"
+          export PUB_HOSTED_URL="https://pub.flutter-io.cn"
+          export FLUTTER_STORAGE_BASE_URL="https://storage.flutter-io.cn"
+          cd "$RUNNER_TEMP/harmony_app"
+          flutter build hap --release 2>&1 | tail -80 || true
+          HAP=$(find . -name "*.hap" -type f | head -1)
+          if [ -z "$HAP" ]; then
+            echo "::error::构建未产出 HAP"
+            exit 1
+          fi
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          cp "$HAP" "$GITHUB_WORKSPACE/dist/$HAP_NAME"
+          cd "$GITHUB_WORKSPACE/dist"
+          sha256sum "$HAP_NAME" > "$HAP_NAME.sha256"
+          ls -lh
+
+      - name: 上传 HAP 产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: piliglass-ohos-hap
+          path: dist/*
+          if-no-files-found: error
+
+      - name: 发布 Release
+        if: startsWith(github.ref, 'refs/tags/v0.2.6.h')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.2.6.h
+          name: PiliGlass v0.2.6.h（纯血鸿蒙）
+          body: |
+            给 PiliGlass 补上纯血鸿蒙这一块。
+
+            这么好的液态玻璃和弹簧动效，12 个版本磨下来却只有 31 颗星，实在有点替它不值。良作无人，那就自己动手把它搬到鸿蒙上。
+
+            基于上游 PiliGlass `v0.2.6`（GPL-3.0）。当前为未签名 HAP，需用 DevEco Studio 配置签名后安装；主工程完整 `lib/` 入口待原生插件 ohos 实现补齐后接回，详见 README 与 docs/HARMONYOS.md。
+          files: |
+            dist/PiliGlass-v0.2.6.h-ohos-arm64-unsigned.hap
+            dist/PiliGlass-v0.2.6.h-ohos-arm64-unsigned.hap.sha256

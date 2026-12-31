@@ -1,0 +1,48 @@
+name: piliglass_ohos
+description: PiliGlass 0.2.6.h HarmonyOS / OpenHarmony build (Flutter-OH).
+publish_to: "none"
+version: 0.2.6+1
+
+# 鸿蒙专用依赖集。
+#
+# 主工程 pubspec.yaml 里有 20+ 个自定义 git fork 插件（media_kit 系列、
+# audio_service、canvas_danmaku、dlna_dart、flutter_inappwebview、window_manager、
+# getx 等），经 GitHub API 逐个核实**全部没有 ohos 实现**，直接 pub get 会失败。
+#
+# 但主工程 lib/ 下 1331 个 Dart 文件里有 1255 个是纯 Dart（网络/模型/工具/UI），
+# 与平台无关。因此这里的做法是：用纯 Dart 依赖重建一个**真正能浏览 B 站内容**
+# 的客户端（首页/热门/排行/搜索/视频详情/动态），而不是只放占位骨架。
+# 播放器、弹幕、投屏等强原生能力仍受插件生态限制，见 README 鸿蒙章节。
+environment:
+  sdk: ">=3.0.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  # 纯 Dart HTTP 客户端，用于直连 B 站公开 API（与主工程 lib/http 同款协议栈）
+  dio: ^5.4.0
+  # 纯 Dart 工具库
+  collection: ^1.18.0
+  intl: ^0.19.0
+
+  # 视频播放：官方 federated 接口 + OpenHarmony-SIG 的 ohos 实现。
+  # SIG 分支 br_video_player-v2.9.2_ohos 已「升级Flutter3.22」，与 oh-3.22.3 匹配；
+  # video_player_ohos 声明 implements: video_player，会被联邦插件架构自动注册。
+  video_player: ^2.9.2
+  video_player_ohos:
+    git:
+      url: https://gitee.com/openharmony-sig/flutter_packages.git
+      ref: br_video_player-v2.9.2_ohos
+      path: packages/video_player/video_player_ohos
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  # 兼容 Flutter 3.22（Dart 3.4）：flutter_lints 5.x 要求 Dart >= 3.5，
+  # 在 oh-3.22.3 分支上会 pub 解析失败，故降到 4.x。
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
