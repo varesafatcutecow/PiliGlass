@@ -14,12 +14,6 @@ name: Build HarmonyOS HAP (0.2.6.h)
   push:
     branches: [ohos]
     tags: ['v0.2.6.h*']
-    paths:
-      - 'pubspec.harmony.yaml'
-      - 'lib/harmony_main.dart'
-      - 'lib/harmony/**'
-      - '.github/workflows/build-harmonyos.yml'
-      - 'scripts/harmony/**'
 
 permissions:
   contents: write
