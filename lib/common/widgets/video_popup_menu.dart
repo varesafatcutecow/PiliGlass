@@ -1,0 +1,412 @@
+import 'package:PiliPlus/common/revamp.dart';
+import 'package:PiliPlus/common/ui_icons.dart';
+import 'package:PiliPlus/common/ui_tokens.dart';
+import 'package:PiliPlus/common/widgets/icon/custom_icons.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/glass_dialog.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/glass_icon_button.dart';
+import 'package:PiliPlus/common/widgets/liquid_glass/glass_menu.dart';
+import 'package:PiliPlus/http/user.dart';
+import 'package:PiliPlus/http/video.dart';
+import 'package:PiliPlus/models/home/rcmd/result.dart';
+import 'package:PiliPlus/models/model_video.dart';
+import 'package:PiliPlus/models_new/space/space_archive/item.dart';
+import 'package:PiliPlus/pages/search/widgets/search_text.dart';
+import 'package:PiliPlus/pages/video/ai_conclusion/view.dart';
+import 'package:PiliPlus/pages/video/introduction/ugc/controller.dart';
+import 'package:PiliPlus/utils/accounts.dart';
+import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:PiliPlus/utils/utils.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:get/get.dart';
+import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
+import 'package:material_ui/material_ui.dart';
+
+class _VideoCustomAction {
+  final String title;
+  final Widget icon;
+  final VoidCallback onTap;
+  const _VideoCustomAction(this.title, this.icon, this.onTap);
+}
+
+class VideoPopupMenu extends StatelessWidget {
+  final double? iconSize;
+  final double menuItemHeight;
+  final BaseSimpleVideoItemModel videoItem;
+  final VoidCallback? onRemove;
+
+  const VideoPopupMenu({
+    super.key,
+    required this.iconSize,
+    required this.videoItem,
+    this.onRemove,
+    this.menuItemHeight = 45,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GlassPopupAnchor<Object?>(
+      minWidth: Revamp.enabled ? 184 : 112,
+      maxWidth: Revamp.enabled ? 184 : 200,
+      itemBuilder: (context) => _items(
+          [
+                if (videoItem.bvid?.isNotEmpty == true) ...[
+                  _VideoCustomAction(
+                    videoItem.bvid!,
+                    const Icon(CustomIcons.identifier_circle, size: 16),
+                    () => Utils.copyText(videoItem.bvid!),
+                  ),
+                  if (Accounts.main.isLogin)
+                    _VideoCustomAction(
+                      '稍后再看',
+                      const Icon(MdiIcons.clockTimeEightOutline, size: 16),
+                      () => UserHttp.toViewLater(bvid: videoItem.bvid),
+                    ),
+                  if (videoItem.cid != null && Pref.enableAi)
+                    _VideoCustomAction(
+                      'AI总结',
+                      const Icon(CustomIcons.ai_circle, size: 16),
+                      () async {
+                        final res = await UgcIntroController.getAiConclusion(
+                          videoItem.bvid!,
+                          videoItem.cid!,
+                          videoItem.owner.mid,
+                        );
+                        if (res != null && context.mounted) {
+                          showGlassDialog(
+                            context: context,
+                            builder: (context) => GlassBareDialog(
+                              child: Padding(
+                                padding: const .symmetric(vertical: 14),
+                                child: AiConclusionPanel.buildContent(
+                                  context,
+                                  Theme.of(context),
+                                  res,
+                                  tap: false,
+                                ),
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                    ),
+                ],
+                if (videoItem is! SpaceArchiveItem) ...[
+                  _VideoCustomAction(
+                    '访问：${videoItem.owner.name}',
+                    const Icon(MdiIcons.accountCircleOutline, size: 16),
+                    () => Get.toNamed('/member?mid=${videoItem.owner.mid}'),
+                  ),
+                  _VideoCustomAction(
+                    '不感兴趣',
+                    const Icon(MdiIcons.thumbDownOutline, size: 16),
+                    () {
+                      final rcmd = Accounts.get(.recommend);
+                      if (rcmd.accessKey == null || rcmd.accessKey == "") {
+                        SmartDialog.showToast(
+                          rcmd.isLogin ? '请退出账号后重新登录' : '账号未登录',
+                        );
+                        return;
+                      }
+                      if (videoItem case final RcmdVideoItemAppModel item) {
+                        ThreePoint? tp = item.threePoint;
+                        if (tp == null) {
+                          SmartDialog.showToast("未能获取threePoint");
+                          return;
+                        }
+                        if (tp.dislikeReasons == null && tp.feedbacks == null) {
+                          SmartDialog.showToast(
+                            "未能获取dislikeReasons或feedbacks",
+                          );
+                          return;
+                        }
+                        Widget actionButton(Reason? r, Reason? f) {
+                          return SearchText(
+                            text: r?.name ?? f?.name ?? '未知',
+                            onTap: (_) async {
+                              Get.back();
+                              SmartDialog.showLoading(msg: '正在提交');
+                              final res = await VideoHttp.feedDislike(
+                                reasonId: r?.id,
+                                feedbackId: f?.id,
+                                id: item.param!,
+                                goto: item.goto!,
+                              );
+                              SmartDialog.dismiss();
+                              if (res.isSuccess) {
+                                SmartDialog.showToast(
+                                  r?.toast ?? f!.toast!,
+                                );
+                                onRemove?.call();
+                              } else {
+                                res.toast();
+                              }
+                            },
+                          );
+                        }
+
+                        showGlassDialog(
+                          context: context,
+                          builder: (context) {
+                            return GlassSimpleDialog(
+                              contentPadding: const .fromLTRB(24, 16, 24, 24),
+                              children: [
+                                if (tp.dislikeReasons != null) ...[
+                                  const Text('我不想看'),
+                                  const SizedBox(height: 5),
+                                  Wrap(
+                                    spacing: 8.0,
+                                    runSpacing: 8.0,
+                                    children: tp.dislikeReasons!
+                                        .map((item) => actionButton(item, null))
+                                        .toList(),
+                                  ),
+                                ],
+                                if (tp.feedbacks != null) ...[
+                                  const SizedBox(height: 5),
+                                  const Text('反馈'),
+                                  const SizedBox(height: 5),
+                                  Wrap(
+                                    spacing: 8.0,
+                                    runSpacing: 8.0,
+                                    children: tp.feedbacks!
+                                        .map((item) => actionButton(null, item))
+                                        .toList(),
+                                  ),
+                                ],
+                                const Divider(),
+                                Center(
+                                  child: FilledButton.tonal(
+                                    onPressed: () async {
+                                      SmartDialog.showLoading(
+                                        msg: '正在提交',
+                                      );
+                                      final res =
+                                          await VideoHttp.feedDislikeCancel(
+                                            id: item.param!,
+                                            goto: item.goto!,
+                                          );
+                                      SmartDialog.dismiss();
+                                      SmartDialog.showToast(
+                                        res.isSuccess ? "成功" : res.toString(),
+                                      );
+                                      Get.back();
+                                    },
+                                    style: FilledButton.styleFrom(
+                                      visualDensity: VisualDensity.compact,
+                                    ),
+                                    child: const Text("撤销"),
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
+                        );
+                      } else {
+                        showGlassDialog(
+                          context: context,
+                          builder: (context) => GlassSimpleDialog(
+                            contentPadding: const .all(24),
+                            children: [
+                              const Center(child: Text("web端暂不支持精细选择")),
+                              const SizedBox(height: 5),
+                              Wrap(
+                                spacing: 5.0,
+                                runSpacing: 2.0,
+                                alignment: .center,
+                                children: [
+                                  FilledButton.tonal(
+                                    onPressed: () async {
+                                      Get.back();
+                                      SmartDialog.showLoading(msg: '正在提交');
+                                      final res = await VideoHttp.dislikeVideo(
+                                        bvid: videoItem.bvid!,
+                                        type: true,
+                                      );
+                                      SmartDialog.dismiss();
+                                      if (res.isSuccess) {
+                                        SmartDialog.showToast('点踩成功');
+                                        onRemove?.call();
+                                      } else {
+                                        res.toast();
+                                      }
+                                    },
+                                    style: FilledButton.styleFrom(
+                                      visualDensity: .compact,
+                                    ),
+                                    child: const Text("点踩"),
+                                  ),
+                                  FilledButton.tonal(
+                                    onPressed: () async {
+                                      Get.back();
+                                      SmartDialog.showLoading(msg: '正在提交');
+                                      final res = await VideoHttp.dislikeVideo(
+                                        bvid: videoItem.bvid!,
+                                        type: false,
+                                      );
+                                      SmartDialog.dismiss();
+                                      SmartDialog.showToast(
+                                        res.isSuccess ? '取消踩' : res.toString(),
+                                      );
+                                    },
+                                    style: FilledButton.styleFrom(
+                                      visualDensity: .compact,
+                                    ),
+                                    child: const Text("撤销"),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        );
+                      }
+                    },
+                  ),
+                  _VideoCustomAction(
+                    '拉黑：${videoItem.owner.name}',
+                    const Icon(MdiIcons.cancel, size: 16),
+                    () => showGlassDialog(
+                      context: context,
+                      builder: (context) {
+                        return GlassAlertDialog(
+                          title: const Text('提示'),
+                          content: Text(
+                            '确定拉黑:${videoItem.owner.name}(${videoItem.owner.mid})?'
+                            '\n\n注：被拉黑的Up可以在隐私设置-黑名单管理中解除',
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () {
+                                Get.back();
+                                Pref.setBlackMid(videoItem.owner.mid!);
+                                onRemove?.call();
+                              },
+                              child: const Text('本地屏蔽'),
+                            ),
+                            TextButton(
+                              onPressed: Get.back,
+                              child: Text(
+                                '取消',
+                                style: TextStyle(
+                                  color: ColorScheme.of(context).outline,
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () async {
+                                Get.back();
+                                final res = await VideoHttp.relationMod(
+                                  mid: videoItem.owner.mid!,
+                                  act: 5,
+                                  reSrc: 11,
+                                );
+                                if (res.isSuccess) {
+                                  onRemove?.call();
+                                } else {
+                                  res.toast();
+                                }
+                              },
+                              child: const Text('确认'),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ]),
+      targetBuilder: (open) => GlassIconButton(
+        icon: Icon(Icons.more_vert_outlined, size: iconSize ?? 18),
+        color: Theme.of(context).colorScheme.outline,
+        size: 30,
+        showShadow: false,
+        onTap: open,
+      ),
+    );
+  }
+
+  List<PopupMenuEntry<Object?>> _items(List<_VideoCustomAction> actions) {
+    if (!Revamp.enabled) {
+      return actions
+          .map(
+            (e) => PopupMenuItem(
+              height: menuItemHeight,
+              onTap: e.onTap,
+              child: Row(
+                children: [
+                  e.icon,
+                  const SizedBox(width: 6),
+                  Text(e.title, style: const TextStyle(fontSize: 13)),
+                ],
+              ),
+            ),
+          )
+          .toList();
+    }
+    // the redesign: the BV number a small line on top that copies it, the
+    // actions in rows of 48, 拉黑 last and in red, each set apart by a line
+    final bvid = videoItem.bvid;
+    final head = actions.where((e) => e.title == bvid).firstOrNull;
+    final danger = actions.where((e) => e.title.startsWith('拉黑')).toList();
+    final rest = actions
+        .where((e) => !identical(e, head) && !danger.contains(e))
+        .toList();
+    PopupMenuItem<Object?> row(_VideoCustomAction e, {bool isDanger = false}) =>
+        PopupMenuItem(
+          height: 48,
+          onTap: e.onTap,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Builder(
+            builder: (context) {
+              final colorScheme = ColorScheme.of(context);
+              final color = isDanger
+                  ? colorScheme.error
+                  : colorScheme.onSurfaceVariant;
+              return Row(
+                spacing: 14,
+                children: [
+                  IconTheme.merge(
+                    data: IconThemeData(size: 22, color: color),
+                    child: e.icon is Icon
+                        ? Icon(UiIcons.of((e.icon as Icon).icon!))
+                        : e.icon,
+                  ),
+                  Expanded(
+                    child: Text(
+                      e.title,
+                      maxLines: 1,
+                      overflow: .ellipsis,
+                      style: UiType.body.copyWith(
+                        color: isDanger ? colorScheme.error : null,
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        );
+    return [
+      if (head != null) ...[
+        PopupMenuItem(
+          height: 36,
+          onTap: head.onTap,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Builder(
+            builder: (context) => Text(
+              head.title,
+              style: UiType.caption.copyWith(
+                color: ColorScheme.of(context).onSurfaceVariant,
+              ),
+            ),
+          ),
+        ),
+        const PopupMenuDivider(height: 1),
+      ],
+      ...rest.map(row),
+      if (danger.isNotEmpty) ...[
+        const PopupMenuDivider(height: 1),
+        ...danger.map((e) => row(e, isDanger: true)),
+      ],
+    ];
+  }
+}
