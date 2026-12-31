@@ -26,8 +26,8 @@ jobs:
     env:
       RELEASE_VERSION: "0.2.6.h"
       HAP_NAME: "PiliGlass-v0.2.6.h-ohos-arm64-unsigned.hap"
-      PUB_HOSTED_URL: "https://pub.flutter-io.cn"
-      FLUTTER_STORAGE_BASE_URL: "https://storage.flutter-io.cn"
+      PUB_HOSTED_URL: "https://pub.dev"
+      FLUTTER_STORAGE_BASE_URL: "https://storage.googleapis.com"
       FLUTTER_OHOS_CANDIDATES: |
         https://gitee.com/harmonycommando_flutter/flutter.git|oh-3.22.3
         https://gitcode.com/CPF-Flutter/flutter_flutter.git|oh-3.41.9-release
@@ -62,8 +62,8 @@ jobs:
       - name: 准备 Flutter-OH SDK
         run: |
           set -uo pipefail
-          export PUB_HOSTED_URL="https://pub.flutter-io.cn"
-          export FLUTTER_STORAGE_BASE_URL="https://storage.flutter-io.cn"
+          export PUB_HOSTED_URL="https://pub.dev"
+          export FLUTTER_STORAGE_BASE_URL="https://storage.googleapis.com"
 
           if [ -x "$HOME/flutter_ohos/bin/flutter" ]; then
             echo "::notice::flutter_ohos 命中缓存"
@@ -100,8 +100,8 @@ jobs:
         run: |
           set -euo pipefail
           export PATH="$HOME/flutter_ohos/bin:$PATH"
-          export PUB_HOSTED_URL="https://pub.flutter-io.cn"
-          export FLUTTER_STORAGE_BASE_URL="https://storage.flutter-io.cn"
+          export PUB_HOSTED_URL="https://pub.dev"
+          export FLUTTER_STORAGE_BASE_URL="https://storage.googleapis.com"
 
           rm -rf "$RUNNER_TEMP/harmony_app"
           mkdir -p "$RUNNER_TEMP/harmony_app/lib/harmony"
@@ -109,7 +109,13 @@ jobs:
           cp lib/harmony_main.dart "$RUNNER_TEMP/harmony_app/lib/main.dart"
           cp lib/harmony/*.dart "$RUNNER_TEMP/harmony_app/lib/harmony/"
           cd "$RUNNER_TEMP/harmony_app"
-          flutter create --platforms=ohos --org io.github.piliglass --project-name piliglass_ohos .
+          for attempt in 1 2 3; do
+            if flutter create --platforms=ohos --org io.github.piliglass --project-name piliglass_ohos .; then
+              break
+            fi
+            echo "::warning::flutter create 第 $attempt 次失败，重试"
+            sleep 10
+          done
           flutter pub get
           ls -la ohos 2>/dev/null | head -20 || echo "::warning::未生成 ohos 目录"
 
@@ -161,8 +167,8 @@ jobs:
         run: |
           set -uo pipefail
           export PATH="$HOME/flutter_ohos/bin:$PATH"
-          export PUB_HOSTED_URL="https://pub.flutter-io.cn"
-          export FLUTTER_STORAGE_BASE_URL="https://storage.flutter-io.cn"
+          export PUB_HOSTED_URL="https://pub.dev"
+          export FLUTTER_STORAGE_BASE_URL="https://storage.googleapis.com"
           cd "$RUNNER_TEMP/harmony_app"
           flutter build hap --release 2>&1 | tail -80 || true
           HAP=$(find . -name "*.hap" -type f | head -1)
