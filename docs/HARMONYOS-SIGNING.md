@@ -13,7 +13,7 @@
 - [LeonTing1010/hap-deploy-cli（HapLane）](https://github.com/LeonTing1010/hap-deploy-cli)README 原文：「纯血鸿蒙真机的信任只有 AGC 能发：证书 / Profile 须链到华为商用根……模拟器 / OpenHarmony 设备可用 SDK 自带的 OpenHarmony 测试证书本地自签，但只对模拟器 / OpenHarmony 有效，纯血真机拒（`9568332 sign info inconsistent`）。`verify` 成功不等于真机能装。」
 - [华为开发者文档：应用调试签名](https://developer.huawei.com/consumer/cn/doc/App/agc-help-cert-faq-0000002329508280)：调试 Profile 必须绑定已登记的设备 UDID。
 
-Release 中现有的 `PiliGlass-v0.2.6.h-ohos-arm64-ohos-debug-signed.hap` 就是用 OpenHarmony 社区测试链签的，`hap-sign-tool verify-app` 通过，但商用机不信任，仅用于签名结构验证和 OpenHarmony 开发环境。
+此前 Release 曾附带的 `PiliGlass-v0.2.6.h-ohos-arm64-ohos-debug-signed.hap` 是用 OpenHarmony 社区测试链签的，`hap-sign-tool verify-app` 通过，但商用机不信任，现已从 Release 移除，避免误下载。
 
 ## 解决办法：签名全部放到 GitHub Actions 云端跑
 
