@@ -1,13 +1,14 @@
 # 云端签名：用你自己 AGC 申请材料，在 GitHub Actions 里给未签名 HAP 签名并发布。
 # 全程不需要在本机运行任何脚本，也不需要把手机插到电脑上（UDID 须已在 AGC 登记）。
 #
-# 首次使用：在仓库 Settings → Secrets and variables → Actions → New repository secret 添加 6 项：
-#   OHOS_SIGNING_CERT_BASE64       AGC 调试证书 .cer 的 base64（单行）
-#   OHOS_SIGNING_PROFILE_BASE64    AGC 调试 Profile .p7b 的 base64（单行）
+# 首次使用：在仓库 Settings → Secrets and variables → Actions → New repository secret 添加 4~6 项：
+#   OHOS_SIGNING_CERT_BASE64       AGC 调试/发布证书 .cer 的 base64（单行）
+#   OHOS_SIGNING_PROFILE_BASE64    AGC Profile .p7b 的 base64（单行）
 #   OHOS_SIGNING_KEYSTORE_BASE64   与上述证书配套的 .p12 的 base64（单行）
-#   OHOS_SIGNING_KEY_ALIAS         .p12 里的私钥别名
-#   OHOS_SIGNING_KEYSTORE_PASSWORD .p12 密钥库密码
-#   OHOS_SIGNING_KEY_PASSWORD      私钥密码
+#   OHOS_SIGNING_KEYSTORE_PASSWORD .p12 密钥库密码（必填）
+#   OHOS_SIGNING_KEY_ALIAS         可选：.p12 里的应用私钥别名；留空自动从 .p12 识别
+#   OHOS_SIGNING_KEY_PASSWORD      可选：私钥密码；留空默认与密钥库密码相同
+#   OHOS_SIGNING_COMPATIBLE_VERSION 可选：签名兼容版本，默认 18
 # base64 生成：base64 -w0 application.cer（macOS：base64 application.cer | tr -d '\n'）
 # Secrets 到位后：推送 ohos 分支即自动签出并发布，也可在 Actions → Cloud sign HarmonyOS HAP → Run workflow 手动触发；
 # Secrets 未配置时自动跳过，不影响正常构建与发布流程。
@@ -58,27 +59,29 @@ jobs:
           CERT: ${{ secrets.OHOS_SIGNING_CERT_BASE64 }}
           PROFILE: ${{ secrets.OHOS_SIGNING_PROFILE_BASE64 }}
           KEYSTORE: ${{ secrets.OHOS_SIGNING_KEYSTORE_BASE64 }}
-          ALIAS: ${{ secrets.OHOS_SIGNING_KEY_ALIAS }}
           STORE_PWD: ${{ secrets.OHOS_SIGNING_KEYSTORE_PASSWORD }}
-          KEY_PWD: ${{ secrets.OHOS_SIGNING_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           missing=()
-          for name in CERT PROFILE KEYSTORE ALIAS STORE_PWD KEY_PWD; do
+          for name in CERT PROFILE KEYSTORE STORE_PWD; do
             if [ -z "${!name}" ]; then missing+=("$name"); fi
           done
-          if [ "${#missing[@]}" -eq 6 ]; then
+          if [ "${#missing[@]}" -eq 4 ]; then
             echo "签名 Secrets 尚未配置，本次跳过云端签名；材料到位后任意推送或手动触发即自动签出并发布" >> "$GITHUB_STEP_SUMMARY"
             echo "signed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           if [ "${#missing[@]}" -gt 0 ]; then
             echo "签名 Secrets 不完整，缺少：${missing[*]}" >&2
-            echo "请补齐 6 项 OHOS_SIGNING_*，详见 docs/HARMONYOS-SIGNING.md" >&2
+            echo "请补齐 4 项必填 OHOS_SIGNING_*，详见 docs/HARMONYOS-SIGNING.md" >&2
+            exit 1
+          fi
+          if [ "${{ inputs.unsigned_asset || 'PiliGlass-v0.2.6.h-ohos-arm64-unsigned.hap' }}" = "${{ inputs.signed_asset || 'PiliGlass-v0.2.6.h-ohos-arm64-agc-debug-signed.hap' }}" ]; then
+            echo "未签名包名与签名包名不能相同" >&2
             exit 1
           fi
           echo "signed=true" >> "$GITHUB_OUTPUT"
-          echo "6 项签名材料齐全"
+          echo "必填签名材料齐全；别名/私钥密码/签名算法将在云端自动识别"
 
       - name: 检出仓库
         if: steps.check_secrets.outputs.signed == 'true'
@@ -108,35 +111,71 @@ jobs:
           ALIAS: ${{ secrets.OHOS_SIGNING_KEY_ALIAS }}
           STORE_PWD: ${{ secrets.OHOS_SIGNING_KEYSTORE_PASSWORD }}
           KEY_PWD: ${{ secrets.OHOS_SIGNING_KEY_PASSWORD }}
+          COMPAT: ${{ secrets.OHOS_SIGNING_COMPATIBLE_VERSION }}
           SIGNED_ASSET: ${{ inputs.signed_asset || 'PiliGlass-v0.2.6.h-ohos-arm64-agc-debug-signed.hap' }}
         run: |
           set -euo pipefail
           umask 077
           work="$RUNNER_TEMP/signing"
           mkdir -p "$work" "$RUNNER_TEMP/out"
-          printf '%s' "$CERT" | base64 --decode > "$work/application.cer"
-          printf '%s' "$PROFILE" | base64 --decode > "$work/profile.p7b"
-          printf '%s' "$KEYSTORE" | base64 --decode > "$work/application.p12"
+          # 容忍 base64 中的换行、空格与 data: 前缀
+          clean_b64() { tr -d ' \t\r\n' | sed 's/^base64,//' | sed 's/^base64://'; }
+          printf '%s' "$CERT" | clean_b64 | base64 --decode > "$work/application.cer"
+          printf '%s' "$PROFILE" | clean_b64 | base64 --decode > "$work/profile.p7b"
+          printf '%s' "$KEYSTORE" | clean_b64 | base64 --decode > "$work/application.p12"
 
+          # 动态定位华为官方签名工具，避免容器目录差异导致失败
           sign_tool="${OHOS_BASE_SDK_HOME:-/opt/harmonyos-tools/command-line-tools/sdk/default/openharmony}/toolchains/lib/hap-sign-tool.jar"
           if [ ! -f "$sign_tool" ]; then
-            echo "找不到 hap-sign-tool.jar：$sign_tool" >&2
+            sign_tool="$(find /opt /usr/local /root /home -name 'hap-sign-tool.jar' -type f 2>/dev/null | head -n 1 || true)"
+          fi
+          if [ -z "$sign_tool" ] || [ ! -f "$sign_tool" ]; then
+            echo "找不到 hap-sign-tool.jar" >&2
             exit 1
           fi
+          echo "签名工具：$sign_tool"
+
+          # 自动识别别名、私钥密码与签名算法（RSA / ECDSA），避免 AGC 材料差异导致失败
+          key_pwd="${KEY_PWD:-$STORE_PWD}"
+          alias_name="$ALIAS"
+          keytool -list -v -keystore "$work/application.p12" -storetype PKCS12 -storepass "$STORE_PWD" > "$work/keytool.txt" 2>/dev/null
+          if [ -z "$alias_name" ]; then
+            alias_name="$(awk '
+              /^Alias name:/ { a=$3 }
+              /^Entry type: PrivateKeyEntry/ { found=a; alg="" }
+              found != "" && /^Signature algorithm name:/ { print found "\t" $4; found=""; exit }
+            ' "$work/keytool.txt" | cut -f1)"
+          fi
+          if [ -z "$alias_name" ]; then
+            echo "无法从 .p12 识别私钥别名，请设置 OHOS_SIGNING_KEY_ALIAS" >&2
+            exit 1
+          fi
+          key_alg="$(awk -v want="$alias_name" '
+            /^Alias name:/ { a=$3 }
+            /^Entry type: PrivateKeyEntry/ { found=a }
+            found == want && /^Signature algorithm name:/ { print $4; exit }
+          ' "$work/keytool.txt")"
+          case "$key_alg" in
+            *ECDSA*) sign_alg="SHA256withECDSA" ;;
+            *RSA*)   sign_alg="SHA256withRSA" ;;
+            *)       echo "无法识别私钥算法：$key_alg" >&2; exit 1 ;;
+          esac
+          echo "别名：$alias_name，算法：$sign_alg"
+          compat="${COMPAT:-18}"
 
           set +x
           java -jar "$sign_tool" sign-app \
             -mode localSign \
-            -keyAlias "$ALIAS" \
-            -keyPwd "$KEY_PWD" \
+            -keyAlias "$alias_name" \
+            -keyPwd "$key_pwd" \
             -appCertFile "$work/application.cer" \
             -profileFile "$work/profile.p7b" \
             -inFile "$RUNNER_TEMP/hap/unsigned.hap" \
-            -signAlg SHA256withECDSA \
+            -signAlg "$sign_alg" \
             -keystoreFile "$work/application.p12" \
             -keystorePwd "$STORE_PWD" \
             -outFile "$RUNNER_TEMP/out/$SIGNED_ASSET" \
-            -compatibleVersion 18 \
+            -compatibleVersion "$compat" \
             -signCode 1
 
           java -jar "$sign_tool" verify-app \
@@ -205,15 +244,25 @@ jobs:
           python3 - <<'PY'
           import os, re
           name = os.environ["SIGNED_ASSET"]
+          unsigned = os.environ["UNSIGNED_ASSET"]
           s = open("body.md", encoding="utf-8").read()
-          line = (
-            f"- `{name}`：由 GitHub Actions 使用仓库 AGC 签名材料云端签出的调试 HAP，"
-            "已通过 `hap-sign-tool verify-app` 验签；可安装到该 Profile 已登记的鸿蒙真机（有效期以 Profile 为准）\n"
+          note = (
+            "**注意：本页提供的是已签名 HAP，可下载安装到该 Profile 已登记的鸿蒙真机；"
+            "需 HarmonyOS 6.0.1（API 21）及以上，调试 Profile 到期后需重新签名。**\n"
           )
-          # 去掉旧的自签说明段落
+          s = re.sub(r"^\*\*注意：.*$", note.rstrip("\n"), s, count=1, flags=re.M)
+          s = re.sub(r"^- `" + re.escape(unsigned) + r"`：.*\n", "", s, flags=re.M)
           s = re.sub(r"^- `PiliGlass-v0\.2\.6\.h-ohos-arm64-ohos-debug-signed\.hap`：.*\n", "", s, flags=re.M)
+          s = re.sub(r"\n{3,}", "\n\n", s)
+          line = (
+            f"- `{name}`：由 GitHub Actions 使用仓库 AGC 签名材料云端签出的 HAP，"
+            "已通过 `hap-sign-tool verify-app` 验签，可安装到该 Profile 已登记的鸿蒙真机（有效期以 Profile 为准）\n"
+          )
           if name not in s:
-              s = s.replace("## 下载\n\n", "## 下载\n\n" + line, 1)
+              if note in s:
+                  s = s.replace(note, note + "\n" + line, 1)
+              else:
+                  s = s.replace("## 下载\n\n", "## 下载\n\n" + line, 1)
           open("body.md", "w", encoding="utf-8").write(s)
           PY
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file body.md >/dev/null

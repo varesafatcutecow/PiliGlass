@@ -7,12 +7,11 @@ name: Build HarmonyOS HAP (0.2.6.h)
 # 主工程 91 个主依赖里有 18 个自定义 git fork（media_kit 系列、audio_service、
 # canvas_danmaku、flutter_inappwebview 等）尚无 ohos 实现，直接 pub get 会失败。
 # 因此这里用纯 Dart 依赖 + video_player_ohos 重建鸿蒙入口，产出可浏览/可播放/带弹幕的 HAP。
-# 产物为未签名 HAP，真机安装需用 DevEco Studio 配置签名。
+# 产物为未签名 HAP，真机安装由 .github/workflows/sign-harmonyos.yml 在云端用 AGC 材料自动签名。
 
 "on":
   workflow_dispatch:
   push:
-    branches: [ohos]
     tags: ['v0.2.6.h*']
 
 permissions:
@@ -202,13 +201,11 @@ jobs:
 
             ## 下载
 
-            **注意：纯血鸿蒙商用真机需要华为开发者账号签发的证书与绑定本机 UDID 的调试 Profile，以下两个 HAP 都不能直接点安装。** 需 HarmonyOS 6.0.1（API 21）及以上，用 DevEco Studio 勾选「自动签名」后重新打包或安装。
+            **注意：本页只提供 HAP 安装包与 `.sha256` 校验文件，没有可在手机上直接打开的应用；纯血鸿蒙商用真机只信任华为 AGC 签发的证书与绑定本机 UDID 的调试 Profile，未签名 HAP 需先经云端签名才能安装。** 需 HarmonyOS 6.0.1（API 21）及以上。签名已改为 GitHub Actions 云端完成，**不需要在本机运行任何签名工具**：在 AGC 网页下载证书 / Profile / 密钥库，填进仓库 `OHOS_SIGNING_*` Secrets 后，推送 `ohos` 分支或点一次 `Cloud sign HarmonyOS HAP` 的 `Run workflow`，云端即自动签出可装到已登记设备的 `PiliGlass-v0.2.6.h-ohos-arm64-agc-debug-signed.hap` 并更新本页，无需本地工具。详见 [docs/HARMONYOS-SIGNING.md](https://github.com/varesafatcutecow/PiliGlass/blob/ohos/docs/HARMONYOS-SIGNING.md)。
 
-            - `PiliGlass-v0.2.6.h-ohos-arm64-unsigned.hap`：未签名 HAP，约 19 MB，最低 HarmonyOS 6.0.1（API 21）
-            - `PiliGlass-v0.2.6.h-ohos-arm64-ohos-debug-signed.hap`：OpenHarmony 社区测试证书链签名版，已通过 `hap-sign-tool verify-app` 验签；因证书链非华为 AGC 签发、Profile 内为模板示例 UDID，商用真机仍会拒绝安装，仅供签名结构验证与 OpenHarmony 开发环境使用
-            - `.sha256`：上述两包的 SHA-256 校验文件
-            - `PiliGlass-OHOS-DevEco-signing.zip`：供 DevEco Studio 打开并自动签名的完整工程
-            - 源码：本页下方自动生成的 Source code (zip / tar.gz)，或 `ohos` 分支
+            - `PiliGlass-v0.2.6.h-ohos-arm64-unsigned.hap`：未签名 HAP，约 19 MB，最低 HarmonyOS 6.0.1（API 21），仅作云端签名输入；签名包产出后本文件会被自动替换移除
+            - `.sha256`：上述 HAP 的 SHA-256 校验文件
+            - 页面底部的 `Source code (zip / tar.gz)` 是 GitHub 自动生成的源码归档，不是安装包，请勿在手机上下载；完整源码在 `ohos` 分支
 
             ## 当前覆盖范围
 
