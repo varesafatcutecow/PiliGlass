@@ -202,10 +202,12 @@ jobs:
 
             ## 下载
 
-            **注意：本包未签名，纯血鸿蒙手机直接点安装会被系统拒绝（签名校验失败）。** 需 HarmonyOS 6.0.1（API 21）及以上，并用 DevEco Studio 勾选「自动签名」后重新打包或安装。
+            **注意：纯血鸿蒙商用真机需要华为开发者账号签发的证书与绑定本机 UDID 的调试 Profile，以下两个 HAP 都不能直接点安装。** 需 HarmonyOS 6.0.1（API 21）及以上，用 DevEco Studio 勾选「自动签名」后重新打包或安装。
 
-            - `PiliGlass-v0.2.6.h-ohos-arm64-unsigned.hap`：未签名 HAP，约 19 MB，最低 HarmonyOS 6.0.1（API 21），需用 DevEco Studio 配置签名后安装
-            - `PiliGlass-v0.2.6.h-ohos-arm64-unsigned.hap.sha256`：SHA-256 校验文件
+            - `PiliGlass-v0.2.6.h-ohos-arm64-unsigned.hap`：未签名 HAP，约 19 MB，最低 HarmonyOS 6.0.1（API 21）
+            - `PiliGlass-v0.2.6.h-ohos-arm64-ohos-debug-signed.hap`：OpenHarmony 社区测试证书链签名版，已通过 `hap-sign-tool verify-app` 验签；因证书链非华为 AGC 签发、Profile 内为模板示例 UDID，商用真机仍会拒绝安装，仅供签名结构验证与 OpenHarmony 开发环境使用
+            - `.sha256`：上述两包的 SHA-256 校验文件
+            - `PiliGlass-OHOS-DevEco-signing.zip`：供 DevEco Studio 打开并自动签名的完整工程
             - 源码：本页下方自动生成的 Source code (zip / tar.gz)，或 `ohos` 分支
 
             ## 当前覆盖范围
