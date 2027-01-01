@@ -80,19 +80,26 @@ jobs:
           echo "signed=true" >> "$GITHUB_OUTPUT"
           echo "6 项签名材料齐全"
 
-      - name: 下载 Release 中的未签名 HAP
+      - name: 检出仓库
+        if: steps.check_secrets.outputs.signed == 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          sparse-checkout: dist
+          sparse-checkout-cone-mode: false
+
+      - name: 准备未签名 HAP
+        if: steps.check_secrets.outputs.signed == 'true'
         shell: bash
         env:
-          TAG: ${{ inputs.release_tag || 'v0.2.6.h' }}
           ASSET: ${{ inputs.unsigned_asset || 'PiliGlass-v0.2.6.h-ohos-arm64-unsigned.hap' }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/hap"
-          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${ASSET}"
-          curl -fL --retry 3 --retry-delay 5 -o "$RUNNER_TEMP/hap/unsigned.hap" "$url"
+          cp "dist/$ASSET" "$RUNNER_TEMP/hap/unsigned.hap"
           ls -lh "$RUNNER_TEMP/hap/unsigned.hap"
 
       - name: 云端签名并验签
+        if: steps.check_secrets.outputs.signed == 'true'
         shell: bash
         env:
           CERT: ${{ secrets.OHOS_SIGNING_CERT_BASE64 }}
@@ -143,7 +150,7 @@ jobs:
           cat "$RUNNER_TEMP/out/$SIGNED_ASSET.sha256"
 
       - name: 立即销毁私钥材料
-        if: always()
+        if: always() && steps.check_secrets.outputs.signed == 'true'
         shell: bash
         run: |
           work="$RUNNER_TEMP/signing"
@@ -154,6 +161,7 @@ jobs:
           echo "临时证书与私钥已清理"
 
       - name: 上传签名产物供发布任务使用
+        if: steps.check_secrets.outputs.signed == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: signed-hap
