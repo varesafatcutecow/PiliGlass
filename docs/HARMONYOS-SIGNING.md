@@ -17,7 +17,7 @@ Release 中现有的 `PiliGlass-v0.2.6.h-ohos-arm64-ohos-debug-signed.hap` 就�
 
 ## 解决办法：签名全部放到 GitHub Actions 云端跑
 
-**你电脑上不需要安装 DevEco、不需要下载工具、不需要运行任何脚本。** 签名流水线在 [.github/workflows/sign-harmonyos.yml](../.github/workflows/sign-harmonyos.yml)，它只用你自己从 AGC 下载的 3 个材料，在云端调用华为官方 `hap-sign-tool.jar` 完成签名与验签，然后自动更新 Release 资产与正文。私钥只在签名 job 内存在，签完立即覆写删除，发布 job 不接触密钥。
+**你电脑上不需要安装 DevEco、不需要下载工具、不需要运行任何脚本。** 签名流水线在 [.github/workflows/sign-harmonyos.yml](../.github/workflows/sign-harmonyos.yml)，已接入 `ohos` 分支推送事件与手动触发：6 项 Secrets 到位后，推送分支或点一次 `Run workflow` 即自动调用华为官方 `hap-sign-tool.jar` 完成签名、验签并更新 Release 资产与正文；Secrets 未配置时流水线自动跳过，不影响其他构建。私钥只在签名 job 内存在，签完立即覆写删除，发布 job 不接触密钥。
 
 ### 只需要在浏览器做三件事
 
@@ -39,7 +39,7 @@ Release 中现有的 `PiliGlass-v0.2.6.h-ohos-arm64-ohos-debug-signed.hap` 就�
 
    本机生成单行 base64（只为生成一段文本，不执行签名）：`base64 -w0 application.cer`（macOS：`base64 application.cer | tr -d '\n'`）。
 
-3. **点一下云端签名**：`Actions` → `Cloud sign HarmonyOS HAP` → `Run workflow`，保持默认参数即可。完成后 Release `v0.2.6.h` 会多出 `PiliGlass-v0.2.6.h-ohos-arm64-agc-debug-signed.hap` 和对应 `.sha256`，旧的测试链签名包会被移除，避免误下载。
+3. **云端自动签发**：Secrets 保存完成后，向 `ohos` 分支推送任意一次提交（或在 `Actions` → `Cloud sign HarmonyOS HAP` → `Run workflow` 手动触发）。完成后 Release `v0.2.6.h` 会多出 `PiliGlass-v0.2.6.h-ohos-arm64-agc-debug-signed.hap` 和对应 `.sha256`，旧的测试链签名包会被移除，避免误下载。
 
 ### 手机端安装与限制
 

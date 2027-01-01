@@ -9,7 +9,8 @@
 #   OHOS_SIGNING_KEYSTORE_PASSWORD .p12 密钥库密码
 #   OHOS_SIGNING_KEY_PASSWORD      私钥密码
 # base64 生成：base64 -w0 application.cer（macOS：base64 application.cer | tr -d '\n'）
-# 然后在 Actions → Cloud sign HarmonyOS HAP → Run workflow 点一下即可。
+# Secrets 到位后：推送 ohos 分支即自动签出并发布，也可在 Actions → Cloud sign HarmonyOS HAP → Run workflow 手动触发；
+# Secrets 未配置时自动跳过，不影响正常构建与发布流程。
 #
 # 安全边界：所有私钥材料只在 job sign 中出现，签完立即覆写删除；job publish 不接触任何密钥。
 # 容器镜像按 digest 固定，来自社区已用于真实 HAP 签名的鸿蒙 CI 镜像；若需最高隔离级别，
@@ -18,6 +19,8 @@
 name: Cloud sign HarmonyOS HAP
 
 on:
+  push:
+    branches: [ohos]
   workflow_dispatch:
     inputs:
       release_tag:
@@ -43,10 +46,13 @@ permissions:
 jobs:
   sign:
     runs-on: ubuntu-latest
+    outputs:
+      signed: ${{ steps.check_secrets.outputs.signed }}
     container:
       image: ghcr.io/sanchuanhehe/harmony-next-pipeline-docker/harmonyos-ci-image@sha256:2836142b7b6ae8837ad0e36cacc650f00e8c88f55b4e9f34be66cc98a731c5da
     steps:
       - name: 校验签名材料已配置
+        id: check_secrets
         shell: bash
         env:
           CERT: ${{ secrets.OHOS_SIGNING_CERT_BASE64 }}
@@ -61,18 +67,24 @@ jobs:
           for name in CERT PROFILE KEYSTORE ALIAS STORE_PWD KEY_PWD; do
             if [ -z "${!name}" ]; then missing+=("$name"); fi
           done
+          if [ "${#missing[@]}" -eq 6 ]; then
+            echo "签名 Secrets 尚未配置，本次跳过云端签名；材料到位后任意推送或手动触发即自动签出并发布" >> "$GITHUB_STEP_SUMMARY"
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [ "${#missing[@]}" -gt 0 ]; then
-            echo "缺少签名 Secrets：${missing[*]}"
-            echo "请先在仓库 Settings → Secrets and variables → Actions 配置 6 项 OHOS_SIGNING_*，详见 docs/HARMONYOS-SIGNING.md"
+            echo "签名 Secrets 不完整，缺少：${missing[*]}" >&2
+            echo "请补齐 6 项 OHOS_SIGNING_*，详见 docs/HARMONYOS-SIGNING.md" >&2
             exit 1
           fi
+          echo "signed=true" >> "$GITHUB_OUTPUT"
           echo "6 项签名材料齐全"
 
       - name: 下载 Release 中的未签名 HAP
         shell: bash
         env:
-          TAG: ${{ inputs.release_tag }}
-          ASSET: ${{ inputs.unsigned_asset }}
+          TAG: ${{ inputs.release_tag || 'v0.2.6.h' }}
+          ASSET: ${{ inputs.unsigned_asset || 'PiliGlass-v0.2.6.h-ohos-arm64-unsigned.hap' }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/hap"
@@ -89,7 +101,7 @@ jobs:
           ALIAS: ${{ secrets.OHOS_SIGNING_KEY_ALIAS }}
           STORE_PWD: ${{ secrets.OHOS_SIGNING_KEYSTORE_PASSWORD }}
           KEY_PWD: ${{ secrets.OHOS_SIGNING_KEY_PASSWORD }}
-          SIGNED_ASSET: ${{ inputs.signed_asset }}
+          SIGNED_ASSET: ${{ inputs.signed_asset || 'PiliGlass-v0.2.6.h-ohos-arm64-agc-debug-signed.hap' }}
         run: |
           set -euo pipefail
           umask 077
@@ -151,6 +163,7 @@ jobs:
 
   publish:
     needs: sign
+    if: needs.sign.outputs.signed == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: 下载签名产物
@@ -163,15 +176,15 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.release_tag }}
-          SIGNED_ASSET: ${{ inputs.signed_asset }}
+          TAG: ${{ inputs.release_tag || 'v0.2.6.h' }}
+          SIGNED_ASSET: ${{ inputs.signed_asset || 'PiliGlass-v0.2.6.h-ohos-arm64-agc-debug-signed.hap' }}
           REMOVE_LEGACY: ${{ inputs.remove_legacy_test_signed }}
         run: |
           set -euo pipefail
           gh release upload "$TAG" signed-out/* --repo "$GITHUB_REPOSITORY" --clobber
 
           legacy="PiliGlass-v0.2.6.h-ohos-arm64-ohos-debug-signed.hap"
-          if [ "$REMOVE_LEGACY" = "true" ]; then
+          if [ "${REMOVE_LEGACY:-true}" = "true" ]; then
             gh release delete-asset "$TAG" "$legacy" --repo "$GITHUB_REPOSITORY" --yes || true
             gh release delete-asset "$TAG" "$legacy.sha256" --repo "$GITHUB_REPOSITORY" --yes || true
           fi
