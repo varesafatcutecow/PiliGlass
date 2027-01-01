@@ -202,6 +202,8 @@ jobs:
 
             ## 下载
 
+            **注意：本包未签名，纯血鸿蒙手机直接点安装会被系统拒绝（签名校验失败）。** 需 HarmonyOS 6.0.1（API 21）及以上，并用 DevEco Studio 勾选「自动签名」后重新打包或安装。
+
             - `PiliGlass-v0.2.6.h-ohos-arm64-unsigned.hap`：未签名 HAP，约 19 MB，最低 HarmonyOS 6.0.1（API 21），需用 DevEco Studio 配置签名后安装
             - `PiliGlass-v0.2.6.h-ohos-arm64-unsigned.hap.sha256`：SHA-256 校验文件
             - 源码：本页下方自动生成的 Source code (zip / tar.gz)，或 `ohos` 分支

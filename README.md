@@ -70,7 +70,9 @@ PiliGlass 主工程有 91 个主依赖，其中 18 个是自定义 git fork（�
 
 ## 下载
 
-本分支从 [Releases](https://github.com/varesafatcutecow/PiliGlass/releases) 下载 `PiliGlass-v0.2.6.h-ohos-arm64-unsigned.hap` 与对应的 `.sha256` 校验文件，仍是预览版；HAP 未签名，真机安装需用 DevEco Studio 配置签名。
+**注意：Release 里的 HAP 未签名，纯血鸿蒙手机直接点安装会被系统拒绝（签名校验失败）。** 需要 HarmonyOS 6.0.1（API 21）及以上系统，并用 DevEco Studio 勾选「自动签名」后重新打包或安装，详见下方与 [docs/HARMONYOS.md](docs/HARMONYOS.md)。
+
+本分支从 [Releases](https://github.com/varesafatcutecow/PiliGlass/releases) 下载 `PiliGlass-v0.2.6.h-ohos-arm64-unsigned.hap` 与对应的 `.sha256` 校验文件，仍是预览版。
 
 原始 **Android arm64** 安装包请到上游 [PiliGlass Releases](https://github.com/Xstars3279/PiliGlass/releases) 下载。PiliGlass 的包名与 PiliPlus 不同，两者可以同时安装，互不影响。
 
