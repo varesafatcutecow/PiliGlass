@@ -53,14 +53,14 @@ PiliGlass 是 [PiliPlus](https://github.com/bggRGjQaUbCoE/PiliPlus) 的一个分
 
 - **基线**：PiliGlass `v0.2.6`（同步上游 PiliPlus 2.2.1 / 2.2.2-pre，源码全部开源，GPL-3.0）
 - **版本**：对外发布号 `0.2.6.h`（tag `v0.2.6.h`）；`pubspec.yaml` 只接受 `x.y.z+build` 三段数字，因此工程内部版本写 `0.2.6+1`
-- **产物**：未签名 HAP（`PiliGlass-v0.2.6.h-ohos-arm64-unsigned.hap`），真机安装需用 DevEco Studio 配置签名
+- **产物**：未签名 HAP（`PiliGlass-v0.2.6.h-ohos-arm64-unsigned.hap`），真机安装需经 GitHub Actions 云端用 AGC 材料签名，见 [docs/HARMONYOS-SIGNING.md](docs/HARMONYOS-SIGNING.md)
 - **构建**：见 [.github/workflows/build-harmonyos.yml](.github/workflows/build-harmonyos.yml) 与 [docs/HARMONYOS.md](docs/HARMONYOS.md)
 
 ### 当前能跑到哪一步
 
 PiliGlass 主工程有 91 个主依赖，其中 18 个是自定义 git fork（含 `media_kit` 系列、`audio_service`、`canvas_danmaku`、`flutter_inappwebview` 等），这些插件目前都没有 ohos 实现，主工程 `lib/main.dart` 还不能直接编译成 HAP。
 
-因此本分支先用纯 Dart 依赖 + `video_player_ohos` 重建了一套可在 Flutter-OH 上编译的鸿蒙入口（首页推荐 / 热门 / 排行 / 搜索 / 动态、视频详情、播放与弹幕），**已实际编译出未签名 HAP**（19 MB，包名 `io.github.piliglass.piliglass_ohos`，最低 HarmonyOS 6.0.1 / API 21）。包已通过结构校验，但**尚未在真机运行**，也尚未用 DevEco Studio 配置签名；等插件生态补齐后再逐步换回主工程的 `lib/` 完整入口与液态玻璃组件库。具体清单和进度记在 [docs/HARMONYOS.md](docs/HARMONYOS.md)。
+因此本分支先用纯 Dart 依赖 + `video_player_ohos` 重建了一套可在 Flutter-OH 上编译的鸿蒙入口（首页推荐 / 热门 / 排行 / 搜索 / 动态、视频详情、播放与弹幕），**已实际编译出未签名 HAP**（19 MB，包名 `io.github.piliglass.piliglass_ohos`，最低 HarmonyOS 6.0.1 / API 21）。包已通过结构校验，但**尚未在真机运行**，也尚未用 AGC 材料完成真机签名；等插件生态补齐后再逐步换回主工程的 `lib/` 完整入口与液态玻璃组件库。具体清单和进度记在 [docs/HARMONYOS.md](docs/HARMONYOS.md)。
 
 ### 致谢
 
@@ -70,9 +70,9 @@ PiliGlass 主工程有 91 个主依赖，其中 18 个是自定义 git fork（�
 
 ## 下载
 
-**注意：纯血鸿蒙商用真机需要华为开发者账号签发的证书与绑定本机 UDID 的调试 Profile，Release 里的两个 HAP 都不能直接点安装。** 需要 HarmonyOS 6.0.1（API 21）及以上系统，并用 DevEco Studio 勾选「自动签名」后重新打包或安装，详见下方与 [docs/HARMONYOS.md](docs/HARMONYOS.md)。
+**注意：纯血鸿蒙商用真机需要华为 AGC 签发的证书与绑定本机 UDID 的调试 Profile，未签名包和 OpenHarmony 测试链签名包都不能直接点安装。** 签名已改为 GitHub Actions 云端完成，**不需要在本机运行任何签名工具**；只需在 AGC 网页下载证书 / Profile / 密钥库，填进仓库 Secrets 后点一次 `Run workflow`，云端即自动签出可在已登记设备安装的 HAP 并更新 Release。完整步骤见 [docs/HARMONYOS-SIGNING.md](docs/HARMONYOS-SIGNING.md)。需要 HarmonyOS 6.0.1（API 21）及以上系统。
 
-本分支从 [Releases](https://github.com/varesafatcutecow/PiliGlass/releases) 下载 `PiliGlass-v0.2.6.h-ohos-arm64-unsigned.hap`（未签名）或 `PiliGlass-v0.2.6.h-ohos-arm64-ohos-debug-signed.hap`（OpenHarmony 社区测试证书链签名，已通过 `verify-app` 验签，商用真机仍不信任），以及对应的 `.sha256` 校验文件；另附 `PiliGlass-OHOS-DevEco-signing.zip` 供自动签名。仍是预览版。
+本分支从 [Releases](https://github.com/varesafatcutecow/PiliGlass/releases) 下载 `PiliGlass-v0.2.6.h-ohos-arm64-unsigned.hap`（未签名，云端签名的输入）或云端签名产出的 `PiliGlass-v0.2.6.h-ohos-arm64-agc-debug-signed.hap`，以及对应的 `.sha256` 校验文件；另附 `PiliGlass-OHOS-DevEco-signing.zip` 供 DevEco Studio 打开查看工程。仍是预览版。
 
 原始 **Android arm64** 安装包请到上游 [PiliGlass Releases](https://github.com/Xstars3279/PiliGlass/releases) 下载。PiliGlass 的包名与 PiliPlus 不同，两者可以同时安装，互不影响。
 

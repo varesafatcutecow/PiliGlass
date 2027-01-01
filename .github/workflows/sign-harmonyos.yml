@@ -1,0 +1,195 @@
+# 云端签名：用你自己 AGC 申请材料，在 GitHub Actions 里给未签名 HAP 签名并发布。
+# 全程不需要在本机运行任何脚本，也不需要把手机插到电脑上（UDID 须已在 AGC 登记）。
+#
+# 首次使用：在仓库 Settings → Secrets and variables → Actions → New repository secret 添加 6 项：
+#   OHOS_SIGNING_CERT_BASE64       AGC 调试证书 .cer 的 base64（单行）
+#   OHOS_SIGNING_PROFILE_BASE64    AGC 调试 Profile .p7b 的 base64（单行）
+#   OHOS_SIGNING_KEYSTORE_BASE64   与上述证书配套的 .p12 的 base64（单行）
+#   OHOS_SIGNING_KEY_ALIAS         .p12 里的私钥别名
+#   OHOS_SIGNING_KEYSTORE_PASSWORD .p12 密钥库密码
+#   OHOS_SIGNING_KEY_PASSWORD      私钥密码
+# base64 生成：base64 -w0 application.cer（macOS：base64 application.cer | tr -d '\n'）
+# 然后在 Actions → Cloud sign HarmonyOS HAP → Run workflow 点一下即可。
+#
+# 安全边界：所有私钥材料只在 job sign 中出现，签完立即覆写删除；job publish 不接触任何密钥。
+# 容器镜像按 digest 固定，来自社区已用于真实 HAP 签名的鸿蒙 CI 镜像；若需最高隔离级别，
+# 可把 runs-on 换成自己的自托管 runner 并去掉 container。
+
+name: Cloud sign HarmonyOS HAP
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: '要更新的 Release tag'
+        required: true
+        default: 'v0.2.6.h'
+      unsigned_asset:
+        description: 'Release 中未签名 HAP 的文件名'
+        required: true
+        default: 'PiliGlass-v0.2.6.h-ohos-arm64-unsigned.hap'
+      signed_asset:
+        description: '签名产物的文件名'
+        required: true
+        default: 'PiliGlass-v0.2.6.h-ohos-arm64-agc-debug-signed.hap'
+      remove_legacy_test_signed:
+        description: '删除 Release 里仅适用于 OpenHarmony 的测试链签名包'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/sanchuanhehe/harmony-next-pipeline-docker/harmonyos-ci-image@sha256:2836142b7b6ae8837ad0e36cacc650f00e8c88f55b4e9f34be66cc98a731c5da
+    steps:
+      - name: 校验签名材料已配置
+        shell: bash
+        env:
+          CERT: ${{ secrets.OHOS_SIGNING_CERT_BASE64 }}
+          PROFILE: ${{ secrets.OHOS_SIGNING_PROFILE_BASE64 }}
+          KEYSTORE: ${{ secrets.OHOS_SIGNING_KEYSTORE_BASE64 }}
+          ALIAS: ${{ secrets.OHOS_SIGNING_KEY_ALIAS }}
+          STORE_PWD: ${{ secrets.OHOS_SIGNING_KEYSTORE_PASSWORD }}
+          KEY_PWD: ${{ secrets.OHOS_SIGNING_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in CERT PROFILE KEYSTORE ALIAS STORE_PWD KEY_PWD; do
+            if [ -z "${!name}" ]; then missing+=("$name"); fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "缺少签名 Secrets：${missing[*]}"
+            echo "请先在仓库 Settings → Secrets and variables → Actions 配置 6 项 OHOS_SIGNING_*，详见 docs/HARMONYOS-SIGNING.md"
+            exit 1
+          fi
+          echo "6 项签名材料齐全"
+
+      - name: 下载 Release 中的未签名 HAP
+        shell: bash
+        env:
+          TAG: ${{ inputs.release_tag }}
+          ASSET: ${{ inputs.unsigned_asset }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/hap"
+          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${ASSET}"
+          curl -fL --retry 3 --retry-delay 5 -o "$RUNNER_TEMP/hap/unsigned.hap" "$url"
+          ls -lh "$RUNNER_TEMP/hap/unsigned.hap"
+
+      - name: 云端签名并验签
+        shell: bash
+        env:
+          CERT: ${{ secrets.OHOS_SIGNING_CERT_BASE64 }}
+          PROFILE: ${{ secrets.OHOS_SIGNING_PROFILE_BASE64 }}
+          KEYSTORE: ${{ secrets.OHOS_SIGNING_KEYSTORE_BASE64 }}
+          ALIAS: ${{ secrets.OHOS_SIGNING_KEY_ALIAS }}
+          STORE_PWD: ${{ secrets.OHOS_SIGNING_KEYSTORE_PASSWORD }}
+          KEY_PWD: ${{ secrets.OHOS_SIGNING_KEY_PASSWORD }}
+          SIGNED_ASSET: ${{ inputs.signed_asset }}
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/signing"
+          mkdir -p "$work" "$RUNNER_TEMP/out"
+          printf '%s' "$CERT" | base64 --decode > "$work/application.cer"
+          printf '%s' "$PROFILE" | base64 --decode > "$work/profile.p7b"
+          printf '%s' "$KEYSTORE" | base64 --decode > "$work/application.p12"
+
+          sign_tool="${OHOS_BASE_SDK_HOME:-/opt/harmonyos-tools/command-line-tools/sdk/default/openharmony}/toolchains/lib/hap-sign-tool.jar"
+          if [ ! -f "$sign_tool" ]; then
+            echo "找不到 hap-sign-tool.jar：$sign_tool" >&2
+            exit 1
+          fi
+
+          set +x
+          java -jar "$sign_tool" sign-app \
+            -mode localSign \
+            -keyAlias "$ALIAS" \
+            -keyPwd "$KEY_PWD" \
+            -appCertFile "$work/application.cer" \
+            -profileFile "$work/profile.p7b" \
+            -inFile "$RUNNER_TEMP/hap/unsigned.hap" \
+            -signAlg SHA256withECDSA \
+            -keystoreFile "$work/application.p12" \
+            -keystorePwd "$STORE_PWD" \
+            -outFile "$RUNNER_TEMP/out/$SIGNED_ASSET" \
+            -compatibleVersion 18 \
+            -signCode 1
+
+          java -jar "$sign_tool" verify-app \
+            -inFile "$RUNNER_TEMP/out/$SIGNED_ASSET" \
+            -outCertChain "$work/verified.cer" \
+            -outProfile "$work/verified.p7b"
+          set -x
+
+          test -s "$RUNNER_TEMP/out/$SIGNED_ASSET"
+          (cd "$RUNNER_TEMP/out" && sha256sum "$SIGNED_ASSET" > "$SIGNED_ASSET.sha256")
+          cat "$RUNNER_TEMP/out/$SIGNED_ASSET.sha256"
+
+      - name: 立即销毁私钥材料
+        if: always()
+        shell: bash
+        run: |
+          work="$RUNNER_TEMP/signing"
+          if [ -d "$work" ]; then
+            find "$work" -type f -exec sh -c 'for f; do shred -u "$f" 2>/dev/null || rm -f "$f"; done' _ {} +
+            rm -rf "$work"
+          fi
+          echo "临时证书与私钥已清理"
+
+      - name: 上传签名产物供发布任务使用
+        uses: actions/upload-artifact@v4
+        with:
+          name: signed-hap
+          path: ${{ runner.temp }}/out/*
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: sign
+    runs-on: ubuntu-latest
+    steps:
+      - name: 下载签名产物
+        uses: actions/download-artifact@v4
+        with:
+          name: signed-hap
+          path: signed-out
+
+      - name: 更新 Release 资产与正文
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag }}
+          SIGNED_ASSET: ${{ inputs.signed_asset }}
+          REMOVE_LEGACY: ${{ inputs.remove_legacy_test_signed }}
+        run: |
+          set -euo pipefail
+          gh release upload "$TAG" signed-out/* --repo "$GITHUB_REPOSITORY" --clobber
+
+          legacy="PiliGlass-v0.2.6.h-ohos-arm64-ohos-debug-signed.hap"
+          if [ "$REMOVE_LEGACY" = "true" ]; then
+            gh release delete-asset "$TAG" "$legacy" --repo "$GITHUB_REPOSITORY" --yes || true
+            gh release delete-asset "$TAG" "$legacy.sha256" --repo "$GITHUB_REPOSITORY" --yes || true
+          fi
+
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.body' > body.md
+          python3 - <<'PY'
+          import os, re
+          name = os.environ["SIGNED_ASSET"]
+          s = open("body.md", encoding="utf-8").read()
+          line = (
+            f"- `{name}`：由 GitHub Actions 使用仓库 AGC 签名材料云端签出的调试 HAP，"
+            "已通过 `hap-sign-tool verify-app` 验签；可安装到该 Profile 已登记的鸿蒙真机（有效期以 Profile 为准）\n"
+          )
+          # 去掉旧的自签说明段落
+          s = re.sub(r"^- `PiliGlass-v0\.2\.6\.h-ohos-arm64-ohos-debug-signed\.hap`：.*\n", "", s, flags=re.M)
+          if name not in s:
+              s = s.replace("## 下载\n\n", "## 下载\n\n" + line, 1)
+          open("body.md", "w", encoding="utf-8").write(s)
+          PY
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file body.md >/dev/null
+          echo "完成：https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
