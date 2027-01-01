@@ -70,9 +70,9 @@ PiliGlass 主工程有 91 个主依赖，其中 18 个是自定义 git fork（�
 
 ## 下载
 
-从 [Releases](https://github.com/Xstars3279/PiliGlass/releases) 下载。目前只提供 **Android arm64** 安装包，仍是预览版。
+本分支从 [Releases](https://github.com/varesafatcutecow/PiliGlass/releases) 下载 `PiliGlass-v0.2.6.h-ohos-arm64-unsigned.hap` 与对应的 `.sha256` 校验文件，仍是预览版；HAP 未签名，真机安装需用 DevEco Studio 配置签名。
 
-PiliGlass 的包名与 PiliPlus 不同，两者可以同时安装，互不影响。
+原始 **Android arm64** 安装包请到上游 [PiliGlass Releases](https://github.com/Xstars3279/PiliGlass/releases) 下载。PiliGlass 的包名与 PiliPlus 不同，两者可以同时安装，互不影响。
 
 <br/>
 
