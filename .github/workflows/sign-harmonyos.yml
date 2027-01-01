@@ -98,6 +98,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/hap"
+          (cd dist && sha256sum -c "$ASSET.sha256")
           cp "dist/$ASSET" "$RUNNER_TEMP/hap/unsigned.hap"
           ls -lh "$RUNNER_TEMP/hap/unsigned.hap"
 
