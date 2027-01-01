@@ -72,7 +72,7 @@ PiliGlass 主工程有 91 个主依赖，其中 18 个是自定义 git fork（�
 
 **注意：本分支 Release 只提供 HAP 安装包与 `.sha256` 校验文件，没有能在手机上直接打开的应用。** 纯血鸿蒙商用真机需要华为 AGC 签发的证书与绑定本机 UDID 的调试 Profile；未签名 HAP 必须先签名才能安装。签名已改为 GitHub Actions 云端完成，**不需要在本机运行任何签名工具**：AGC 证书 / Profile / 密钥库进入仓库 Secrets 后，云端自动签出可在已登记设备安装的 HAP 并更新 Release。完整步骤见 [docs/HARMONYOS-SIGNING.md](docs/HARMONYOS-SIGNING.md)。需要 HarmonyOS 6.0.1（API 21）及以上系统。
 
-本分支从 [Releases](https://github.com/varesafatcutecow/PiliGlass/releases) 下载 `PiliGlass-v0.2.6.h-ohos-arm64-unsigned.hap`（未签名，云端签名的输入）或云端签名产出的 `PiliGlass-v0.2.6.h-ohos-arm64-agc-debug-signed.hap`，以及对应的 `.sha256` 校验文件。DevEco 工程源码直接在 `ohos` 分支，不再以 ZIP 形式放进 Release。仍是预览版。
+本分支的云端签名完成后，[Releases](https://github.com/varesafatcutecow/PiliGlass/releases) 只保留签名产出的 `PiliGlass-v0.2.6.h-ohos-arm64-agc-debug-signed.hap` 与对应 `.sha256`，未签名 HAP 会被自动替换；签名前的输入包存在 `ohos` 分支 `dist/` 目录。DevEco 工程源码同在 `ohos` 分支，不再以 ZIP 形式放进 Release。仍是预览版。
 
 原始 **Android arm64** 安装包请到上游 [PiliGlass Releases](https://github.com/Xstars3279/PiliGlass/releases) 下载。PiliGlass 的包名与 PiliPlus 不同，两者可以同时安装，互不影响。
 

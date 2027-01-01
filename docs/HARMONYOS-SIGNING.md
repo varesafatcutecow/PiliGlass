@@ -22,9 +22,9 @@
 ### 只需要在浏览器做三件事
 
 1. **在 AGC 准备材料**（https://developer.huawei.com/consumer/cn/hdc-console ，需实名认证；华为证书服务限制中国大陆 IP，签名前关掉代理）：
-   - 在「HAP Provision Profile」里为包名 `io.github.piliglass.piliglass_ohos` 创建**调试 Profile**，选择已登记的设备，下载 `.p7b`；
-   - 下载与该 Profile 关联的**调试证书** `.cer`，以及创建证书时的**密钥库** `.p12`（记下别名、密钥库密码、私钥密码）。
-   - 设备 UDID：若手机此前已在 AGC 设备列表登记过，直接复用即可，**全程不插线**；若还没登记，需要在 AGC 添加设备时按页面指引取得一次 UDID（这是唯一可能需要碰手机的步骤，且只是读一个序列号，不是在本机跑签名程序）。
+   - 在「HAP Provision Profile」里为包名 `io.github.piliglass.piliglass_ohos` 创建 Profile，下载 `.p7b`；
+   - 下载与该 Profile 关联的证书 `.cer`，以及创建证书时的**密钥库** `.p12`（记下别名、密钥库密码、私钥密码）。
+   - Profile 类型：优先用**发布（Release）Profile**，它不绑定具体设备 UDID，签出的包不依赖设备登记；若只能用**调试（Debug）Profile**，则该手机 UDID 须已在 AGC 设备列表登记（已登记则**全程不插线**，不必在本机跑签名程序）。
 
 2. **把 6 项填入仓库 Secrets**：仓库页 → `Settings` → `Secrets and variables` → `Actions` → `New repository secret`：
 
@@ -39,7 +39,7 @@
 
    本机生成单行 base64（只为生成一段文本，不执行签名）：`base64 -w0 application.cer`（macOS：`base64 application.cer | tr -d '\n'`）。
 
-3. **云端自动签发**：Secrets 保存完成后，向 `ohos` 分支推送任意一次提交（或在 `Actions` → `Cloud sign HarmonyOS HAP` → `Run workflow` 手动触发）。完成后 Release `v0.2.6.h` 会多出 `PiliGlass-v0.2.6.h-ohos-arm64-agc-debug-signed.hap` 和对应 `.sha256`，旧的测试链签名包会被移除，避免误下载。
+3. **云端自动签发**：Secrets 保存完成后，向 `ohos` 分支推送任意一次提交（或在 `Actions` → `Cloud sign HarmonyOS HAP` → `Run workflow` 手动触发）。完成后 Release `v0.2.6.h` 会产出签名 HAP 与对应 `.sha256`，并自动移除未签名 HAP，实现「把装不上的包换成签名包」。
 
 ### 手机端安装与限制
 

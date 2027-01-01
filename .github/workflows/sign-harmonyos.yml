@@ -186,6 +186,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.release_tag || 'v0.2.6.h' }}
           SIGNED_ASSET: ${{ inputs.signed_asset || 'PiliGlass-v0.2.6.h-ohos-arm64-agc-debug-signed.hap' }}
+          UNSIGNED_ASSET: ${{ inputs.unsigned_asset || 'PiliGlass-v0.2.6.h-ohos-arm64-unsigned.hap' }}
           REMOVE_LEGACY: ${{ inputs.remove_legacy_test_signed }}
         run: |
           set -euo pipefail
@@ -196,6 +197,9 @@ jobs:
             gh release delete-asset "$TAG" "$legacy" --repo "$GITHUB_REPOSITORY" --yes || true
             gh release delete-asset "$TAG" "$legacy.sha256" --repo "$GITHUB_REPOSITORY" --yes || true
           fi
+          # 签名包发布后替换掉未签名 HAP，Release 只保留可安装的签名包与校验文件
+          gh release delete-asset "$TAG" "$UNSIGNED_ASSET" --repo "$GITHUB_REPOSITORY" --yes || true
+          gh release delete-asset "$TAG" "$UNSIGNED_ASSET.sha256" --repo "$GITHUB_REPOSITORY" --yes || true
 
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.body' > body.md
           python3 - <<'PY'
